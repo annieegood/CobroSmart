@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CobroSmart — POS CoDi + IA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- barra de arriba -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-logo">CS</div>
+          <div>
+            <h1>CobroSmart</h1>
+            <p class="store-name" id="storeNameDisplay">Mi negocio • Punto de venta</p>
+          </div>
+        </div>
+
+        <nav class="top-nav">
+          <button type="button" class="nav-btn active" data-target="view-cobrar">
+            <span>💳</span> Cobrar
+          </button>
+          <button type="button" class="nav-btn" data-target="view-stock">
+            <span>📦</span> Stock
+          </button>
+          <button type="button" class="nav-btn" data-target="view-dashboard">
+            <span>✨</span> Panel IA
+          </button>
+        </nav>
+
+        <button type="button" class="config-btn" id="openConfigBtn">
+          <span class="status-dot" id="apiDot"></span>
+          <span id="configBtnLabel">Comercio / API Key</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- contenido princi -->
+    <main class="main-content">
+      <!-- pantalla 1 cobrar -->
+      <section class="view active" id="view-cobrar">
+        <div class="desktop-grid-2">
+          <!-- colu izquierda, la del cobro -->
+          <div class="card hero-charge">
+            <div class="card-header">
+              <span class="tag">Cobro inmediato CoDi</span>
+              <span class="currency">MXN</span>
+            </div>
+
+            <label for="amountInput" class="input-label">Monto a cobrar</label>
+            <div class="amount-box">
+              <span class="peso-sign">$</span>
+              <input
+                type="number"
+                id="amountInput"
+                inputmode="decimal"
+                placeholder="0.00"
+                min="1"
+                step="0.50"
+              />
+            </div>
+
+            <div class="quick-amounts">
+              <button type="button" class="chip" data-add="10">+$10</button>
+              <button type="button" class="chip" data-add="20">+$20</button>
+              <button type="button" class="chip" data-add="50">+$50</button>
+              <button type="button" class="chip" data-add="100">+$100</button>
+              <button type="button" class="chip" data-add="200">+$200</button>
+              <button type="button" class="chip chip-clear" id="clearAmountBtn">Limpiar</button>
+            </div>
+
+            <label for="conceptInput" class="input-label">Concepto</label>
+            <input
+              type="text"
+              id="conceptInput"
+              class="concept-input"
+              placeholder="Concepto opcional (ej. Compra en mostrador)"
+            />
+
+            <!-- la vusta previa -->
+            <div class="live-preview">
+              <div>
+                <span class="muted">Vista previa del cobro</span>
+                <p class="preview-concept" id="previewConceptText">Cobro CoDi</p>
+              </div>
+              <strong class="preview-amount" id="previewAmountText">$0.00 MXN</strong>
+            </div>
+
+            <button type="button" class="btn-primary" id="generateQrBtn">
+              Generar QR CoDi
+            </button>
+          </div>
+
+          <!-- colu derecha, qr -->
+          <div class="right-column">
+            <div class="card qr-panel" id="qrPanel">
+              <!-- Estado inicial antes de generar QR -->
+              <div id="qrPlaceholderState" class="qr-placeholder">
+                <div class="qr-placeholder-icon">QR</div>
+                <h3>Listo para cobrar</h3>
+                <p>Ingresa un monto a la izquierda y presiona <strong>Generar QR CoDi</strong> para mostrar el código de pago.</p>
+              </div>
+
+              <!-- estado de esperar pago-->
+              <div id="qrWaitingState" class="hidden">
+                <div class="status-pill waiting">
+                  <span class="pulse-dot"></span> Esperando pago del cliente...
+                </div>
+                <p class="qr-amount-display" id="qrAmountText">$0.00 MXN</p>
+                <p class="qr-concept-display" id="qrConceptText"></p>
+
+                <div class="qr-box">
+                  <img id="qrImage" src="" alt="Código QR CoDi" />
+                </div>
+
+                <div class="ref-row">
+                  <span class="qr-ref" id="qrRefText"></span>
+                  <button type="button" class="btn-copy" id="copyRefBtn">Copiar ref</button>
+                </div>
+
+                <div class="qr-actions">
+                  <button type="button" class="btn-secondary" id="simulatePaidBtn">
+                    Simular pago confirmado
+                  </button>
+                  <button type="button" class="btn-ghost" id="cancelQrBtn">
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+
+              <!-- pago recibido -->
+              <div id="qrSuccessState" class="hidden success-state">
+                <div class="success-icon">✓</div>
+                <h2>¡Pago recibido!</h2>
+                <p class="success-amount" id="paidAmountText">$0.00 MXN</p>
+                <p class="success-meta" id="paidMetaText"></p>
+                <button type="button" class="btn-primary" id="newChargeBtn">
+                  Nuevo cobro
+                </button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="section-row">
+                <h3>Últimos cobros hoy</h3>
+                <span class="muted" id="todayTotalText">Total: $0.00 MXN</span>
+              </div>
+              <ul class="tx-list" id="recentTxList"></ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- pantalla2, del stock -->
+      <section class="view" id="view-stock">
+        <div class="desktop-grid-2 stock-grid">
+          <div class="card">
+            <div class="section-row">
+              <h2>Agregar producto</h2>
+            </div>
+            <form id="addProductForm" class="add-product-form">
+              <label for="productNameInput" class="input-label">Nombre</label>
+              <input
+                type="text"
+                id="productNameInput"
+                class="concept-input compact-input"
+                placeholder="Ej. Refresco, Pan, Agua..."
+                required
+              />
+              <div class="form-row-2">
+                <div>
+                  <label for="productPriceInput" class="input-label">Precio ($ MXN)</label>
+                  <input
+                    type="number"
+                    id="productPriceInput"
+                    class="concept-input compact-input"
+                    placeholder="0.00"
+                    min="0"
+                    step="0.50"
+                    required
+                  />
+                </div>
+                <div>
+                  <label for="productStockInput" class="input-label">Stock inicial</label>
+                  <input
+                    type="number"
+                    id="productStockInput"
+                    class="concept-input compact-input"
+                    placeholder="0"
+                    min="0"
+                    step="1"
+                    required
+                  />
+                </div>
+              </div>
+              <button type="submit" class="btn-primary">Agregar al catálogo</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="section-row">
+              <h2>Catálogo y Stock</h2>
+              <span class="tag" id="lowStockCount">0 bajos</span>
+            </div>
+            <input
+              type="search"
+              id="searchStockInput"
+              class="concept-input compact-input"
+              placeholder="Buscar producto..."
+            />
+            <ul class="stock-list" id="stockList"></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- pantalla 3 de ia-->
+      <section class="view" id="view-dashboard">
+        <div class="kpi-grid">
+          <div class="card kpi-card">
+            <span class="muted">Ventas hoy</span>
+            <strong id="kpiSales">$0.00 MXN</strong>
+          </div>
+          <div class="card kpi-card">
+            <span class="muted">Promedio por cobro</span>
+            <strong id="kpiAvgTicket">$0.00 MXN</strong>
+          </div>
+          <div class="card kpi-card">
+            <span class="muted">Hora pico</span>
+            <strong id="kpiPeakHour">Sin datos aún</strong>
+          </div>
+          <div class="card kpi-card">
+            <span class="muted">Top producto</span>
+            <strong id="kpiTopProduct">Sin datos aún</strong>
+          </div>
+        </div>
+
+        <div class="card ai-card">
+          <div class="section-row">
+            <div>
+              <span class="tag tag-ai">Asistente IA</span>
+              <h2>Recomendaciones para el negocio</h2>
+            </div>
+            <button type="button" class="btn-ghost-sm" id="refreshAiBtn">Actualizar</button>
+          </div>
+          <div class="ai-list" id="aiRecommendations"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- esto es para la api -->
+  <div class="modal-backdrop hidden" id="configModal">
+    <div class="modal-card">
+      <div class="section-row">
+        <h3>Configuración del comercio</h3>
+        <button type="button" class="btn-ghost-sm" id="closeConfigBtn">Cerrar</button>
+      </div>
+      <p class="modal-desc">
+        Cada comercio opera con su propia credencial de Pey para recibir pagos CoDi directamente en su cuenta.
+      </p>
+      <form id="configForm">
+        <label for="merchantNameInput" class="input-label">Nombre del negocio</label>
+        <input
+          type="text"
+          id="merchantNameInput"
+          class="concept-input compact-input"
+          placeholder="Ej. Abarrotes La Esquina"
+        />
+
+        <label for="peyApiKeyInput" class="input-label">API Key de Pey del comercio</label>
+        <input
+          type="password"
+          id="peyApiKeyInput"
+          class="concept-input"
+          placeholder="pey_live_..."
+        />
+
+        <button type="submit" class="btn-primary">Guardar configuración</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
