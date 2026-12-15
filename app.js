@@ -535,10 +535,14 @@ document.getElementById("searchStockInput").addEventListener("input", (e) => {
 function updateDashboardFromTransactions() {
   const salesEl = document.getElementById("kpiSales");
   const avgEl = document.getElementById("kpiAvgTicket");
+  const peakEl = document.getElementById("kpiPeakHour");
+  const topEl = document.getElementById("kpiTopProduct");
 
   if (state.transactions.length === 0) {
     salesEl.textContent = "$0.00 MXN";
     avgEl.textContent = "$0.00 MXN";
+    if (peakEl) peakEl.textContent = "Sin datos aún";
+    if (topEl) topEl.textContent = "Sin datos aún";
     return;
   }
 
@@ -546,6 +550,20 @@ function updateDashboardFromTransactions() {
   const avg = total / state.transactions.length;
   salesEl.textContent = formatMoney(total);
   avgEl.textContent = formatMoney(avg);
+
+  const hourCounts = {};
+  const conceptCounts = {};
+  state.transactions.forEach((tx) => {
+    const hour = (tx.time || "").slice(0, 2);
+    if (hour && hour !== "--") hourCounts[hour] = (hourCounts[hour] || 0) + 1;
+    const concept = tx.concept || "Cobro CoDi";
+    conceptCounts[concept] = (conceptCounts[concept] || 0) + 1;
+  });
+
+  const peakHour = Object.entries(hourCounts).sort((a, b) => b[1] - a[1])[0];
+  const topConcept = Object.entries(conceptCounts).sort((a, b) => b[1] - a[1])[0];
+  if (peakEl) peakEl.textContent = peakHour ? `${peakHour[0]}:00 hrs` : "Ahora";
+  if (topEl) topEl.textContent = topConcept ? topConcept[0] : "Cobro CoDi";
 }
 
 function renderAI() {

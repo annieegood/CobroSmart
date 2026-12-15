@@ -2,6 +2,7 @@
 
 import json
 import re
+import time
 from typing import Any
 
 import numpy as np
@@ -270,14 +271,27 @@ def run_rag_insights(
 
     try:
         client = create_byok_client(chosen_base, clean_key)
-        completion = client.chat.completions.create(
-            model=chosen_model,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            temperature=0.3,
-        )
+        completion = None
+        last_exc = None
+        for attempt in range(3):
+            try:
+                completion = client.chat.completions.create(
+                    model=chosen_model,
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    temperature=0.3,
+                )
+                break
+            except Exception as e:
+                last_exc = e
+                if "503" in str(e) or "429" in str(e):
+                    time.sleep(2.0 * (attempt + 1))
+                    continue
+                raise
+        if completion is None:
+            raise last_exc
         raw_content = completion.choices[0].message.content or ""
         parsed = _parse_llm_json(raw_content)
         if parsed and isinstance(parsed.get("recommendations"), list):
