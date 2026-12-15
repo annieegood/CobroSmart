@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, urlparse
 
 import db
+import rag
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -42,7 +43,8 @@ class CobroSmartHandler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header(
-            "Access-Control-Allow-Headers", "Content-Type, X-Pey-Api-Key"
+            "Access-Control-Allow-Headers",
+            "Content-Type, X-Pey-Api-Key, X-OpenAI-Api-Key, X-OpenAI-Base-Url, X-OpenAI-Model",
         )
 
     def _send_json(self, status: int, payload: dict | list) -> None:
@@ -117,27 +119,17 @@ class CobroSmartHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"products": db.list_products()})
             return
 
+        if path == "/api/rag/documentos":
+            self._send_json(200, {"documents": db.list_rag_documents()})
+            return
+
         if path == "/api/ia/recomendaciones":
-            txs = db.list_transactions(limit=100)
-            paid = [t for t in txs if t["pagado"]]
-            total = sum(t["monto"] for t in paid)
-            insights = [
-                {
-                    "titulo": "Resumen de ventas CoDi",
-                    "descripcion": f"Se han confirmado {len(paid)} cobros por un total de ${total:.2f} MXN.",
-                    "impacto": "alto",
-                },
-                {
-                    "titulo": "Ticket promedio",
-                    "descripcion": (
-                        f"Tu ticket promedio es de ${(total / len(paid)):.2f} MXN."
-                        if paid
-                        else "Genera tu primer cobro CoDi para calcular tu ticket promedio."
-                    ),
-                    "impacto": "medio",
-                },
-            ]
-            self._send_json(200, {"recommendations": insights})
+            result = rag.run_rag_insights(
+                base_url=self.headers.get("X-OpenAI-Base-Url"),
+                api_key=self.headers.get("X-OpenAI-Api-Key"),
+                model=self.headers.get("X-OpenAI-Model"),
+            )
+            self._send_json(200, result)
             return
 
         # Serve static frontend files from BASE_DIR
@@ -207,6 +199,52 @@ class CobroSmartHandler(BaseHTTPRequestHandler):
                 stock=int(data.get("stock", 0)),
             )
             self._send_json(201, product)
+            return
+
+        if path == "/api/ia/modelos":
+            data = self._read_json_body()
+            if data is None:
+                self._send_json(400, {"error": "JSON inválido"})
+                return
+            api_key = str(data.get("apiKey") or self.headers.get("X-OpenAI-Api-Key") or "").strip()
+            base_url = str(data.get("baseUrl") or self.headers.get("X-OpenAI-Base-Url") or "").strip()
+            if not api_key and "localhost" not in base_url and "127.0.0.1" not in base_url:
+                self._send_json(400, {"error": "Ingresa una API Key de OpenAI/proveedor BYOK."})
+                return
+            try:
+                models = rag.list_provider_models(base_url, api_key or "ollama")
+                self._send_json(200, {"models": models, "baseUrl": rag.normalize_base_url(base_url)})
+            except Exception as exc:
+                self._send_json(502, {"error": "No se pudieron listar los modelos del proveedor", "detail": str(exc)})
+            return
+
+        if path == "/api/ia/recomendaciones":
+            data = self._read_json_body()
+            if data is None:
+                self._send_json(400, {"error": "JSON inválido"})
+                return
+            result = rag.run_rag_insights(
+                query=str(data.get("query") or ""),
+                base_url=data.get("baseUrl") or self.headers.get("X-OpenAI-Base-Url"),
+                api_key=data.get("apiKey") or self.headers.get("X-OpenAI-Api-Key"),
+                model=data.get("model") or self.headers.get("X-OpenAI-Model"),
+            )
+            self._send_json(200, result)
+            return
+
+        if path == "/api/rag/documentos":
+            data = self._read_json_body()
+            if data is None:
+                self._send_json(400, {"error": "JSON inválido"})
+                return
+            title = str(data.get("title") or "").strip()
+            content = str(data.get("content") or "").strip()
+            category = str(data.get("category") or "Negocio").strip()
+            if not title or not content:
+                self._send_json(400, {"error": "Título y contenido son requeridos"})
+                return
+            doc = db.add_rag_document(title=title, content=content, category=category)
+            self._send_json(201, doc)
             return
 
         self._send_json(404, {"error": "Endpoint no encontrado"})

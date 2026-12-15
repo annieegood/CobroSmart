@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/tom-select@2.4.1/dist/css/tom-select.min.css" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -243,12 +244,65 @@
         <div class="card ai-card">
           <div class="section-row">
             <div>
-              <span class="tag tag-ai">Asistente IA</span>
+              <div class="rag-badges-row">
+                <span class="tag tag-ai">Asistente IA • RAG</span>
+                <span class="rag-mode-pill" id="ragProviderBadge">RAG Local (BM25)</span>
+              </div>
               <h2>Recomendaciones para el negocio</h2>
             </div>
-            <button type="button" class="btn-ghost-sm" id="refreshAiBtn">Actualizar</button>
+            <div class="rag-header-actions">
+              <button type="button" class="btn-ghost-sm" id="openAiConfigShortcutBtn">BYOK / Modelo</button>
+              <button type="button" class="btn-ghost-sm" id="refreshAiBtn">Actualizar</button>
+            </div>
           </div>
+
+          <form id="ragQueryForm" class="rag-query-row">
+            <input
+              type="text"
+              id="ragQueryInput"
+              class="concept-input compact-input"
+              placeholder="Consulta con RAG sobre tus ventas CoDi, stock bajo o estrategia..."
+            />
+            <button type="submit" class="btn-primary rag-ask-btn" id="askRagBtn">Consultar RAG</button>
+          </form>
+
+          <div class="rag-answer-box hidden" id="ragAnswerBox">
+            <p id="ragAnswerText"></p>
+            <div class="rag-sources-row" id="ragSourcesList"></div>
+          </div>
+
           <div class="ai-list" id="aiRecommendations"></div>
+
+          <details class="rag-kb-details">
+            <summary>Base de conocimiento RAG en SQLite (<span id="ragDocCount">0</span> documentos)</summary>
+            <form id="addRagDocForm" class="rag-kb-form">
+              <div class="form-row-2">
+                <input
+                  type="text"
+                  id="ragDocTitleInput"
+                  class="concept-input compact-input"
+                  placeholder="Título (ej. Promoción Martes)"
+                  required
+                />
+                <input
+                  type="text"
+                  id="ragDocCategoryInput"
+                  class="concept-input compact-input"
+                  placeholder="Categoría (ej. Promos)"
+                  value="Negocio"
+                />
+              </div>
+              <textarea
+                id="ragDocContentInput"
+                class="concept-input compact-input rag-textarea"
+                rows="2"
+                placeholder="Regla o contexto del negocio para indexar en el RAG..."
+                required
+              ></textarea>
+              <button type="submit" class="btn-secondary" id="addRagDocBtn">Indexar en RAG (SQLite)</button>
+            </form>
+            <ul class="rag-docs-list" id="ragDocsList"></ul>
+          </details>
         </div>
       </section>
     </main>
@@ -256,13 +310,13 @@
 
   <!-- esto es para la api -->
   <div class="modal-backdrop hidden" id="configModal">
-    <div class="modal-card">
+    <div class="modal-card modal-card-wide">
       <div class="section-row">
-        <h3>Configuración del comercio</h3>
+        <h3>Configuración del comercio y BYOK</h3>
         <button type="button" class="btn-ghost-sm" id="closeConfigBtn">Cerrar</button>
       </div>
       <p class="modal-desc">
-        Cada comercio opera con su propia credencial de Pey para recibir pagos CoDi directamente en su cuenta.
+        Configura tu credencial CoDi de Pey y tu proveedor de IA (OpenAI, OpenRouter, Groq, Ollama o cualquier API compatible).
       </p>
       <form id="configForm">
         <label for="merchantNameInput" class="input-label">Nombre del negocio</label>
@@ -277,15 +331,60 @@
         <input
           type="password"
           id="peyApiKeyInput"
-          class="concept-input"
+          class="concept-input compact-input"
           placeholder="pey_live_..."
         />
+
+        <div class="modal-divider">
+          <span>Proveedor IA (BYOK)</span>
+        </div>
+
+        <div class="provider-presets">
+          <button type="button" class="chip preset-chip" data-url="https://api.openai.com/v1" data-model="gpt-4o-mini">OpenAI</button>
+          <button type="button" class="chip preset-chip" data-url="https://openrouter.ai/api/v1" data-model="openai/gpt-4o-mini">OpenRouter</button>
+          <button type="button" class="chip preset-chip" data-url="https://api.groq.com/openai/v1" data-model="llama-3.3-70b-versatile">Groq</button>
+          <button type="button" class="chip preset-chip" data-url="https://api.together.xyz/v1" data-model="meta-llama/Llama-3.3-70B-Instruct-Turbo">Together</button>
+          <button type="button" class="chip preset-chip" data-url="http://localhost:11434/v1" data-model="llama3.2">Ollama</button>
+        </div>
+
+        <label for="openaiBaseUrlInput" class="input-label">OpenAI API Base URL</label>
+        <input
+          type="url"
+          id="openaiBaseUrlInput"
+          class="concept-input compact-input"
+          placeholder="https://api.openai.com/v1"
+        />
+
+        <label for="openaiApiKeyInput" class="input-label">OpenAI API Key (BYOK)</label>
+        <input
+          type="password"
+          id="openaiApiKeyInput"
+          class="concept-input compact-input"
+          placeholder="sk-... / gsk_... / or-..."
+        />
+
+        <div class="section-row model-label-row">
+          <label for="openaiModelSelect" class="input-label">Modelo</label>
+          <button type="button" class="btn-ghost-sm" id="loadModelsBtn">Cargar modelos</button>
+        </div>
+        <select id="openaiModelSelect" class="model-select" placeholder="Selecciona o escribe un modelo...">
+          <option value="gpt-4o-mini">gpt-4o-mini</option>
+          <option value="gpt-4o">gpt-4o</option>
+          <option value="gpt-4.1-mini">gpt-4.1-mini</option>
+          <option value="o3-mini">o3-mini</option>
+          <option value="llama-3.3-70b-versatile">llama-3.3-70b-versatile</option>
+          <option value="openai/gpt-4o-mini">openai/gpt-4o-mini</option>
+          <option value="deepseek-chat">deepseek-chat</option>
+          <option value="llama3.2">llama3.2</option>
+        </select>
+        <p class="model-status-text" id="modelStatusText"></p>
 
         <button type="submit" class="btn-primary">Guardar configuración</button>
       </form>
     </div>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/tom-select@2.4.1/dist/js/tom-select.complete.min.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

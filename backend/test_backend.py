@@ -8,8 +8,11 @@ import unittest
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import db
+import rag
 import server
 
 
@@ -130,6 +133,98 @@ class CobroSmartBackendTest(unittest.TestCase):
         status, insights = self._request("GET", "/api/ia/recomendaciones")
         self.assertEqual(status, 200)
         self.assertGreaterEqual(len(insights["recommendations"]), 1)
+        self.assertEqual(insights["mode"], "rag_local_bm25")
+        self.assertGreaterEqual(len(insights["retrievedSources"]), 1)
+
+    def test_05_rag_documents_and_byok_models_and_llm(self):
+        # 1. Index a custom business document into SQLite RAG
+        status, doc = self._request(
+            "POST",
+            "/api/rag/documentos",
+            {
+                "title": "Promo Martes 2x1",
+                "category": "Promociones",
+                "content": "Los martes hay 2x1 en café americano pagando con CoDi.",
+            },
+        )
+        self.assertEqual(status, 201)
+        self.assertEqual(doc["title"], "Promo Martes 2x1")
+
+        # 2. Query RAG locally (BM25) and verify retrieval hits the new doc
+        status, local_rag = self._request(
+            "POST",
+            "/api/ia/recomendaciones",
+            {"query": "martes 2x1 café americano"},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(local_rag["mode"], "rag_local_bm25")
+        titles = [s["title"] for s in local_rag["retrievedSources"]]
+        self.assertIn("Promo Martes 2x1", titles)
+
+        # 3. Mock OpenAI BYOK client for /api/ia/modelos and /api/ia/recomendaciones
+        fake_models = SimpleNamespace(
+            data=[
+                SimpleNamespace(id="llama-3.3-70b-versatile", owned_by="groq"),
+                SimpleNamespace(id="gpt-4o-mini", owned_by="openai"),
+            ]
+        )
+        fake_completion = SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(
+                        content=json.dumps(
+                            {
+                                "answer": "Promueve el 2x1 de los martes con QR CoDi en caja.",
+                                "recommendations": [
+                                    {
+                                        "category": "Promociones",
+                                        "title": "Impulsa martes 2x1",
+                                        "detail": "Coloca el QR CoDi junto a la barra de café.",
+                                    }
+                                ],
+                            }
+                        )
+                    )
+                )
+            ]
+        )
+
+        class FakeClient:
+            class models:
+                @staticmethod
+                def list():
+                    return fake_models
+
+            class chat:
+                class completions:
+                    @staticmethod
+                    def create(**kwargs):
+                        return fake_completion
+
+        with patch.object(rag, "create_byok_client", return_value=FakeClient()):
+            status, models_res = self._request(
+                "POST",
+                "/api/ia/modelos",
+                {"baseUrl": "https://api.groq.com/openai/v1", "apiKey": "gsk_test_123"},
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(len(models_res["models"]), 2)
+            self.assertEqual(models_res["models"][0]["id"], "gpt-4o-mini")
+
+            status, byok_res = self._request(
+                "POST",
+                "/api/ia/recomendaciones",
+                {
+                    "query": "martes 2x1",
+                    "baseUrl": "https://api.groq.com/openai/v1",
+                    "apiKey": "gsk_test_123",
+                    "model": "llama-3.3-70b-versatile",
+                },
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(byok_res["mode"], "rag_byok_llm")
+            self.assertEqual(byok_res["model"], "llama-3.3-70b-versatile")
+            self.assertEqual(byok_res["recommendations"][0]["title"], "Impulsa martes 2x1")
 
 
 if __name__ == "__main__":
